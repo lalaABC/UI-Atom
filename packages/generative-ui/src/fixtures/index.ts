@@ -1,4 +1,9 @@
 export {
+  CHINESE_FORM_SURFACE_ID,
+  chineseRequirementFormCreateSurface,
+} from "./chinese-requirement-form";
+
+export {
   fullRequirementFormCreateSurface,
   fullRequirementFormMessages,
   REQUIREMENT_FORM_CATALOG_ID,

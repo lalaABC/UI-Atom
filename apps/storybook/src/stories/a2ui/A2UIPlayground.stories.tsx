@@ -15,8 +15,10 @@ import {
 } from "@ui-atom/generative-ui/a2ui";
 import { ALLOWED_COMPONENT_NAMES } from "@ui-atom/generative-ui/catalog";
 import {
+  CHINESE_FORM_SURFACE_ID,
   REQUIREMENT_FORM_SURFACE_ID,
   STREAMING_SURFACE_ID,
+  chineseRequirementFormCreateSurface,
   fullRequirementFormCreateSurface,
   streamingPatchSequence,
   unknownComponentSurfaceMessage,
@@ -248,6 +250,50 @@ export const ActionCallbackAudit = meta.story({
         parsed.dataModelEnvelope?.surfaces[REQUIREMENT_FORM_SURFACE_ID]?.form,
       ).toMatchObject({ title: "Audited Requirement" });
     });
+  },
+});
+
+/** Story 5 · 全中文界面（中文渲染 + 中文 @path 双向绑定 + 中文动作回传） */
+export const ChineseUILiveDemo = meta.story({
+  name: "全中文界面演示",
+  render: () => {
+    const manager = getManager("chinese-form", (m) => {
+      m.applyMessage(chineseRequirementFormCreateSurface);
+    });
+    return (
+      <div className="max-w-2xl" data-testid="chinese-ui-demo">
+        <A2UISurfaceRenderer
+          manager={manager}
+          surfaceId={CHINESE_FORM_SURFACE_ID}
+          fallback={UnknownComponentRenderer}
+        />
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const manager = getManager("chinese-form");
+
+    // 中文卡片与动态徽章完整渲染
+    await expect(canvas.getByText("产品需求确认单")).toBeInTheDocument();
+    await expect(canvas.getByText("待确认")).toBeInTheDocument();
+
+    // 中文标签的双向绑定输入框
+    const titleInput = canvas.getByLabelText(/需求标题/);
+    await expect(titleInput).toHaveValue("A2UI v1.0 协议适配器");
+
+    // 中文编辑实时写回 RFC 6901 路径
+    await userEvent.clear(titleInput);
+    await userEvent.type(titleInput, "中文生成式界面验收");
+    await waitFor(() => {
+      expect(
+        manager.getDataModelValue(CHINESE_FORM_SURFACE_ID, "/form/title"),
+      ).toBe("中文生成式界面验收");
+    });
+
+    // 中文提交按钮可用
+    await expect(
+      canvas.getByRole("button", { name: "确认并提交需求" }),
+    ).toBeEnabled();
   },
 });
 
