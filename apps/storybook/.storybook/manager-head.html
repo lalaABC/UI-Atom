@@ -1,0 +1,308 @@
+<!--
+  Storybook 11 管理界面中文本地化层（官方扩展点：manager-head）
+  原理：运行时 MutationObserver 扫描 Manager UI 的文本节点与
+  title / aria-label / placeholder 属性，按仓库内词典替换为中文。
+  只作用于 Manager 外壳，Story 渲染区（iframe）不受影响。
+-->
+<script>
+  (function () {
+    "use strict";
+
+    // ---------------------------------------------------------------------------
+    // 词典：精确整串匹配（trim 后），键为 Storybook 原文，值为中文
+    // ---------------------------------------------------------------------------
+    var TEXT = {
+      // 侧栏与搜索
+      "Find components": "查找组件",
+      "Search for components": "搜索组件",
+      "Search components": "搜索组件",
+      "Search": "搜索",
+      "Nothing found": "未找到结果",
+      "No results": "没有结果",
+      "No items found": "没有找到条目",
+      "Filter": "筛选",
+      "Filters": "筛选条件",
+      "Clear filters": "清除筛选",
+      "Type to filter...": "输入以筛选…",
+      "Tag filters": "标签筛选",
+      "Skip to content": "跳到正文",
+      "Open context menu": "打开上下文菜单",
+
+      // 引导卡片（onboarding）
+      "Open onboarding guide": "打开引导指南",
+      "Collapse onboarding guide": "收起引导指南",
+      "Dismiss": "关闭",
+      "Level up": "进阶指南",
+      "Add 20 stories": "添加 20 个故事",
+      "Publish your Storybook for feedback": "发布 Storybook 收集反馈",
+      "Install Visual Tests addon": "安装视觉测试插件",
+      "Read docs": "阅读文档",
+
+      // 左上角菜单与设置
+      "About": "关于",
+      "Settings": "设置",
+      "Shortcuts": "快捷键",
+      "Release notes": "发布说明",
+      "Addons & docs": "插件与文档",
+      "UI": "界面",
+      "Language": "语言",
+      "Accessibility settings": "无障碍设置",
+      "Reduce motion": "减弱动效",
+
+      // 顶部工具栏
+      "Remount component": "重新挂载组件",
+      "Zoom in": "放大",
+      "Zoom out": "缩小",
+      "Reset zoom": "重置缩放",
+      "Backgrounds": "背景",
+      "Grid": "网格",
+      "Measure": "测量",
+      "Outline": "轮廓",
+      "Change background": "更改背景",
+      "Apply outlines to the preview": "在预览中应用轮廓",
+      "Apply grid to the preview": "在预览中应用网格",
+      "Change addons orientation": "更改插件面板方向",
+      "Go full screen": "进入全屏",
+      "Exit full screen": "退出全屏",
+      "Toggle full screen": "切换全屏",
+      "Copy canvas URL": "复制画布链接",
+      "Open in new tab": "在新标签页打开",
+      "Copied": "已复制",
+      "Hide addons": "隐藏插件面板",
+      "Show addons": "显示插件面板",
+      "Show sidebar": "显示侧栏",
+      "Hide sidebar": "隐藏侧栏",
+
+      // 选项卡
+      "Canvas": "画布",
+      "Docs": "文档",
+      "Controls": "控件",
+      "Actions": "动作",
+      "Interactions": "交互",
+      "Accessibility": "无障碍",
+      "Design": "设计",
+
+      // Controls 面板
+      "Reset": "重置",
+      "Edit": "编辑",
+      "Edit description": "编辑描述",
+      "This story has no controls": "该故事没有可配置的控件",
+      "No controls for this story": "该故事没有可配置的控件",
+      "Required": "必填",
+      "Default": "默认值",
+
+      // Actions 面板
+      "Clear": "清空",
+      "No actions were performed": "没有执行任何动作",
+
+      // a11y / vitest 面板
+      "Run tests": "运行测试",
+      "Violations": "违规项",
+      "Passes": "通过项",
+      "Incomplete": "未覆盖项",
+      "Inconclusive": "结果待定",
+      "Violations found": "发现违规项",
+      "No violations found": "未发现违规项",
+      "Watch mode": "监听模式",
+      "Run all tests": "运行全部测试",
+      "Testing": "测试中",
+      "Rerun": "重新运行",
+      "Run": "运行",
+      "Disabled": "已停用",
+      "Code": "代码",
+      "Panel": "面板",
+
+      // Docs 页
+      "Stories": "故事",
+      "Story": "故事",
+      "Args": "参数",
+      "API": "接口",
+      "Annotate": "批注",
+      "Usage": "用法",
+      "Imports": "导入",
+      "Props": "属性",
+      "component": "组件",
+      "or": "或",
+
+      // 其他常见 chrome 文案
+      "Loading...": "加载中…",
+      "Loading": "加载中",
+      "Error": "错误",
+      "Warning": "警告",
+      "Close": "关闭",
+      "Cancel": "取消",
+      "Confirm": "确认",
+      "Save": "保存",
+      "Open": "打开",
+      "Preview": "预览",
+      "Sidebar": "侧栏",
+      "Addons": "插件",
+      "Expand": "展开",
+      "Collapse": "折叠",
+      "Expanded": "已展开",
+      "Collapsed": "已折叠",
+    };
+
+    // 动态文案模板（正则，$1 等捕获组透传）
+    var PATTERNS = [
+      [/^(\d+)\s+stories?$/i, "$1 个故事"],
+      [/^(\d+)\s+components?$/i, "$1 个组件"],
+      [/^(\d+)\s+violations?\s+found$/i, "发现 $1 个违规项"],
+      [/^(\d+)\s+passes?$/i, "$1 项通过"],
+      [/^(\d+)\s+incomplete$/i, "$1 项未覆盖"],
+      [/^(\d+)%\s+completed$/i, "已完成 $1%"],
+      [/^open onboarding guide for (.+)$/i, "打开引导：$1"],
+      [/^storybook couldn't find .*controls for this story[\s\S]*$/i,
+        "Storybook 未找到该故事的可配置控件。请定义"],
+      [/^args or argtypes, or configure docgen to let storybook generate controls automatically\.?$/i,
+        "args 或 argTypes，或配置 docgen 让 Storybook 自动生成控件。"],
+      [/^, or configure docgen to let storybook generate controls automatically\.$/i,
+        "，或配置 docgen 让 Storybook 自动生成控件。"],
+      [/^(.+?)\s*\.?\s*press\s+.*\s+for\s+more\s+actions$/i,
+        "$1（按快捷键查看更多操作）"],
+      [/^highlighted:\s*(.+)$/i, "高亮：$1"],
+      [/^double click to rename$/i, "双击重命名"],
+      [/^press enter to save$/i, "回车保存"],
+      [/^esc to cancel$/i, "按 Esc 取消"],
+    ];
+
+    var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, CODE: 1, NOSCRIPT: 1, TEXTAREA: 1 };
+
+    // 组合句内的子串级替换（仅收录明确短语，避免误伤用户内容）
+    var SUBSTR = {
+      "Add 20 stories": "添加 20 个故事",
+      "Publish your Storybook for feedback": "发布 Storybook 收集反馈",
+      "Install Visual Tests addon": "安装视觉测试插件",
+      "onboarding guide": "引导指南",
+    };
+
+    function applySubstringPass(s) {
+      var out = s;
+      for (var key in SUBSTR) {
+        if (Object.prototype.hasOwnProperty.call(SUBSTR, key) && out.indexOf(key) !== -1) {
+          out = out.split(key).join(SUBSTR[key]);
+        }
+      }
+      return out;
+    }
+
+    function translateString(raw, depth) {
+      depth = depth || 0;
+      if (typeof raw !== "string" || raw.length === 0) return null;
+      var trimmed = raw.trim();
+      if (!trimmed) return null;
+      var hit = Object.prototype.hasOwnProperty.call(TEXT, trimmed)
+        ? TEXT[trimmed]
+        : null;
+      if (!hit) {
+        for (var i = 0; i < PATTERNS.length; i++) {
+          if (PATTERNS[i][0].test(trimmed)) {
+            hit = trimmed.replace(PATTERNS[i][0], PATTERNS[i][1]);
+            break;
+          }
+        }
+      }
+      if (!hit || hit === trimmed) return null;
+      hit = applySubstringPass(hit);
+      // 保留原文前后空白与内部结构
+      var lead = raw.slice(0, raw.indexOf(trimmed.charAt(0)));
+      var tailStart = raw.lastIndexOf(trimmed.charAt(trimmed.length - 1)) + 1;
+      var tail = raw.slice(tailStart);
+      return lead + hit + tail;
+    }
+
+    function translateTextNode(node) {
+      var parent = node.parentNode;
+      if (!parent || SKIP_TAGS[parent.nodeName]) return;
+      var translated = translateString(node.nodeValue);
+      if (translated !== null) node.nodeValue = translated;
+    }
+
+    function translateElement(el) {
+      var attrNames = ["title", "aria-label", "placeholder"];
+      for (var i = 0; i < attrNames.length; i++) {
+        var name = attrNames[i];
+        if (!el.hasAttribute || !el.hasAttribute(name)) continue;
+        var translated = translateString(el.getAttribute(name));
+        if (translated !== null) el.setAttribute(name, translated);
+      }
+    }
+
+    function scan(root) {
+      if (!root) return;
+      if (root.nodeType === Node.TEXT_NODE) {
+        translateTextNode(root);
+        return;
+      }
+      if (root.nodeType !== Node.ELEMENT_NODE) return;
+      translateElement(root);
+      var walker = document.createTreeWalker(
+        root,
+        NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+        {
+          acceptNode: function (node) {
+            if (node.nodeType === Node.ELEMENT_NODE && SKIP_TAGS[node.nodeName])
+              return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_ACCEPT;
+          },
+        },
+      );
+      // walker 的 currentNode 本身不经过 nextNode 返回，先单独处理
+      if (walker.currentNode.nodeType === Node.TEXT_NODE) {
+        translateTextNode(walker.currentNode);
+      }
+      var current;
+      while ((current = walker.nextNode())) {
+        if (current.nodeType === Node.TEXT_NODE) translateTextNode(current);
+        else translateElement(current);
+      }
+    }
+
+    var pendingRoots = [];
+    var flushScheduled = false;
+    function scheduleScan(root) {
+      pendingRoots.push(root);
+      if (flushScheduled) return;
+      flushScheduled = true;
+      requestAnimationFrame(function () {
+        flushScheduled = false;
+        var roots = pendingRoots.splice(0, pendingRoots.length);
+        for (var i = 0; i < roots.length; i++) scan(roots[i]);
+      });
+    }
+
+    function bootstrap() {
+      scan(document.body);
+
+      var observer = new MutationObserver(function (records) {
+        for (var i = 0; i < records.length; i++) {
+          var record = records[i];
+          if (record.type === "characterData" && record.target) {
+            // 已是中文的文本再次变更时不命中词典，天然收敛
+            scheduleScan(record.target);
+          } else if (record.type === "attributes") {
+            translateElement(record.target);
+          } else if (record.type === "childList") {
+            for (var j = 0; j < record.addedNodes.length; j++) {
+              scheduleScan(record.addedNodes[j]);
+            }
+          }
+        }
+      });
+
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["title", "aria-label", "placeholder"],
+      });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", bootstrap);
+    } else {
+      bootstrap();
+    }
+  })();
+</script>
