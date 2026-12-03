@@ -1,0 +1,4 @@
+@import "@ui-atom/ui/styles.css";
+@source "../../../packages/ui/src";
+@source "../../../packages/generative-ui/src";
+@source "../src";
